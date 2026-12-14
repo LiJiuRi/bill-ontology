@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DST 账单本体平台</title>
+  <link rel="stylesheet" href="/vendor/element-plus.css">
+  <script src="/vendor/vue.global.prod.js"></script>
+  <script src="/vendor/element-plus.min.js"></script>
+  <script src="/vendor/cytoscape.min.js"></script>
+  <style>
+    body { margin: 0; background: #f5f7fa; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .header { background: #1f2d3d; color: #fff; padding: 14px 24px; font-size: 17px; font-weight: 600; }
+    .header small { font-weight: 400; opacity: .7; margin-left: 12px; }
+    .main { max-width: 1280px; margin: 16px auto; padding: 0 12px; }
+    #cy { width: 100%; height: 520px; background: #fff; border: 1px solid #dcdfe6; border-radius: 6px; }
+    .detail { margin-top: 12px; }
+    .chat-box { height: 480px; overflow-y: auto; background: #fff; border: 1px solid #dcdfe6; border-radius: 6px; padding: 16px; }
+    .msg { margin-bottom: 14px; max-width: 86%; padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
+    .msg.user { margin-left: auto; background: #409eff; color: #fff; }
+    .msg.agent { background: #f4f4f5; color: #303133; }
+    .msg .who { font-size: 12px; opacity: .6; margin-bottom: 4px; }
+    .score-card { text-align: center; padding: 14px; }
+    .score-card .num { font-size: 30px; font-weight: 700; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="header">DST 账单本体平台<small>本体建模 · data-agent 自然语言查询 · 评测门禁</small></div>
+  <div class="main">
+    <el-tabs v-model="tab">
+      <el-tab-pane label="本体图谱" name="graph">
+        <div id="cy"></div>
+        <div class="detail" v-if="selected">
+          <el-descriptions :title="selected.label + ' · ' + selected.id" :column="2" border>
+            <el-descriptions-item label="映射表">{{ selected.table || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="说明" :span="3">{{ selected.comment || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="关键列" :span="3">
+              <el-tag v-for="c in selected.columns" :key="c" style="margin: 2px">{{ c }}</el-tag>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+        <h3 style="margin:18px 0 8px">指标口径</h3>
+        <el-table :data="metrics" border size="small">
+          <el-table-column prop="label" label="指标" width="120" />
+          <el-table-column prop="formula" label="口径" min-width="420" show-overflow-tooltip />
+          <el-table-column prop="grain" label="粒度" width="160" />
+          <el-table-column prop="table" label="来源表" width="220" />
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="对话查询" name="chat">
+        <div class="chat-box" ref="chatBox">
+          <div v-for="m in messages" :key="m.t" class="msg" :class="m.role">
+            <div class="who">{{ m.role === 'user' ? '我' : 'data-agent' }}</div>{{ m.text }}
+          </div>
+          <div v-if="busy" class="msg agent"><div class="who">data-agent</div>思考中…(消歧 → 口径 → 查询)</div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:10px">
+          <el-input v-model="input" placeholder="例:租金类子账单的应收金额全库一共是多少?" @keyup.enter="send" :disabled="busy" />
+          <el-button type="primary" :loading="busy" @click="send">提问</el-button>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="评测看板" name="eval">
+        <div style="display:flex; gap:12px; margin-bottom:12px; align-items:center">
+          <el-button type="primary" :loading="running" @click="runEval">运行评测</el-button>
+          <span style="color:#909399; font-size:13px">共 {{ questions.length }} 题;数值金标准自动判分,无金标准题留人工复核</span>
+        </div>
+        <el-row v-if="report" :gutter="12" style="margin-bottom:12px">
+          <el-col :span="6"><el-card><div class="score-card"><div class="num">{{ report.total }}</div>总题数</div></el-card></el-col>
+          <el-col :span="6"><el-card><div class="score-card"><div class="num" style="color:#67c23a">{{ report.pass }}</div>通过</div></el-card></el-col>
+          <el-col :span="6"><el-card><div class="score-card"><div class="num" style="color:#f56c6c">{{ report.fail }}</div>失败</div></el-card></el-col>
+          <el-col :span="6"><el-card><div class="score-card"><div class="num" style="color:#e6a23c">{{ report.manual }}</div>人工复核</div></el-card></el-col>
+        </el-row>
+        <el-table v-if="report" :data="report.results" border size="small">
+          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column prop="question" label="问题" min-width="240" show-overflow-tooltip />
+          <el-table-column prop="status" label="结果" width="90">
+            <template #default="s">
+              <el-tag :type="s.row.status === 'PASS' ? 'success' : s.row.status === 'FAIL' ? 'danger' : 'warning'">{{ s.row.status }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="expected" label="金标准" width="120" />
+          <el-table-column prop="ms" label="耗时(ms)" width="100" />
+          <el-table-column type="expand">
+            <template #default="s"><pre style="white-space:pre-wrap; margin:0">{{ s.row.answer }}</pre></template>
+          </el-table-column>
+        </el-table>
+        <el-table v-else :data="questions" border size="small">
+          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column prop="question" label="问题" min-width="280" />
+          <el-table-column prop="expected_value" label="金标准值" width="120" />
+          <el-table-column prop="notes" label="备注" min-width="280" show-overflow-tooltip />
+        </el-table>
+      </el-tab-pane>
+    </el-tabs>
+  </div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
