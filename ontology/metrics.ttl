@@ -1,0 +1,54 @@
+# 指标口径层 —— 指标是本体的一等公民,agent 回答指标问题必须引用这里定义的口径
+# 口径由业务/财务拍板(2026-12-14),变更走 PR + 评测门禁(ADR-0003)
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix bom:  <https://dstcar.com/ontology/bill#> .
+
+bom:Metric a owl:Class ;
+    rdfs:label "指标"@zh ;
+    rdfs:comment "带明确口径的可复用度量"@zh .
+
+bom:formula a owl:AnnotationProperty ; rdfs:label "公式"@zh .
+bom:grain a owl:AnnotationProperty ; rdfs:label "粒度"@zh .
+bom:sourceTable a owl:AnnotationProperty ; rdfs:label "来源表"@zh .
+
+bom:metricReceivable a bom:Metric ;
+    rdfs:label "应收金额"@zh ;
+    bom:formula "SUM(bill_base_info_0.adjust_after_amount),过滤 bill_status=1(正常,排除撤销);调后金额已含 ORG_COUPON 优惠券改写;退款不冲减应收" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_base_info_0" .
+
+bom:metricPaid a bom:Metric ;
+    rdfs:label "实收金额"@zh ;
+    bom:formula "SUM(bill_pay_info.pay_amount),过滤 pay_status=3(支付成功);毛额口径:优惠券(coupon_amount)不计入实付,意向金/预定金抵扣不计入实收;净实收=毛实收-已确认退款(见 C/B 端退款金额口径)" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_pay_info" .
+
+bom:metricWriteOff a bom:Metric ;
+    rdfs:label "核销金额"@zh ;
+    skos:altLabel "回款标记金额"@zh ;
+    bom:formula "SUM(bill_returned_mark_record.mark_amount) + SUM(bill_returned_virtual_write_off.write_off_amount);虚拟流水核销计入(2026-12-14 业务确认);净核销=核销金额-回退成功金额(audit_status=1,见回款回退金额口径)" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_returned_mark_record" .
+
+bom:metricRefundC a bom:Metric ;
+    rdfs:label "C端退款金额"@zh ;
+    skos:altLabel "C端退车结算退款"@zh ;
+    bom:formula "SUM(bill_refund_info.refund_amount),过滤 refund_status=1(已退款);冲减实收,不冲减应收" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_refund_info" .
+
+bom:metricRefundB a bom:Metric ;
+    rdfs:label "B端退款金额"@zh ;
+    skos:altLabel "B端退车结算退款"@zh ;
+    bom:formula "SUM(bill_base_refund_info.refund_amount),过滤 refund_status=2(已退款;0未退|1退款中|2已退款|3失败|4取消);冲减实收,不冲减应收" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_base_refund_info" .
+
+bom:metricRollBack a bom:Metric ;
+    rdfs:label "回款回退金额"@zh ;
+    skos:altLabel "勾兑回退金额"@zh ;
+    bom:formula "SUM(bill_returned_bank_roll_back_info.amount),过滤 audit_status=1(审核成功,字典 sys_bill_audit_status: 0待审核|1成功|2拒绝|3撤销|4审核中);冲减回款与核销" ;
+    bom:grain "客户 + 账期(settle_month, yyyy-mm)" ;
+    bom:sourceTable "bill_returned_bank_roll_back_info" .

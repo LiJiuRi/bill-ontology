@@ -1,0 +1,70 @@
+# DST 账单域本体 —— 主链路种子(出账→费用→支付→回款核销)
+# 术语权威来源:dst-bill-meta-repo/CONTEXT.md;口径必须在 metrics.ttl 中定义
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix bom:  <https://dstcar.com/ontology/bill#> .
+
+<https://dstcar.com/ontology/bill> a owl:Ontology ;
+    rdfs:label "DST 账单域本体"@zh ;
+    rdfs:comment "第一刀只覆盖主链路;LLM 起草、人工审校后经 PR 合入(ADR-0002)"@zh .
+
+bom:mappedToTable a owl:AnnotationProperty ;
+    rdfs:label "映射表"@zh ;
+    rdfs:comment "本体类映射到的物理表;分表只写逻辑表名"@zh .
+
+## ---------- 实体 ----------
+
+bom:MasterBill a owl:Class ;
+    rdfs:label "总账单"@zh ; skos:altLabel "母账单"@zh, "master bill"@en ;
+    rdfs:comment "按客户+账期汇总的账单"@zh ;
+    bom:mappedToTable "bill_base_master_info" .
+
+bom:SubBill a owl:Class ;
+    rdfs:label "子账单"@zh ; skos:altLabel "账单"@zh ;
+    rdfs:comment "出账产生的单条账单;历史分表 bill_base_info_0..3,现仅 bill_base_info_0 在用(2026-12-14 业务确认),直连库查询 bill_base_info_0"@zh ;
+    bom:mappedToTable "bill_base_info_0" ;
+    bom:hasColumn "bill_car_info_id 关联账单车辆(bill_car_info.id)" ,
+                   "bill_sub_order_type 费用/子订单类型编码(转换后),名称与费用类型经 bill_order_relation 映射" .
+
+bom:Expense a owl:Class ;
+    rdfs:label "费用项"@zh ; skos:altLabel "费用明细"@zh ;
+    rdfs:comment "子账单下的具体费用(租金、充电、违约金等)"@zh ;
+    bom:mappedToTable "bill_expense_info" .
+
+bom:Payment a owl:Class ;
+    rdfs:label "支付记录"@zh ;
+    rdfs:comment "客户对子账单的一次支付动作"@zh ;
+    bom:mappedToTable "bill_pay_info" .
+
+bom:BankReturned a owl:Class ;
+    rdfs:label "银行回款"@zh ; skos:altLabel "回款流水"@zh ;
+    rdfs:comment "银行侧入账的回款流水"@zh ;
+    bom:mappedToTable "bill_returned_bank_info" .
+
+bom:WriteOffRecord a owl:Class ;
+    rdfs:label "核销记录"@zh ; skos:altLabel "回款标记"@zh ;
+    rdfs:comment "回款流水被标记核销到子账单的记录"@zh ;
+    bom:mappedToTable "bill_returned_mark_record" .
+
+## ---------- 关系 ----------
+
+bom:hasSubBill a owl:ObjectProperty ;
+    rdfs:label "包含子账单"@zh ;
+    rdfs:domain bom:MasterBill ; rdfs:range bom:SubBill .
+
+bom:hasExpense a owl:ObjectProperty ;
+    rdfs:label "包含费用项"@zh ;
+    rdfs:domain bom:SubBill ; rdfs:range bom:Expense .
+
+bom:settlesSubBill a owl:ObjectProperty ;
+    rdfs:label "结算子账单"@zh ;
+    rdfs:domain bom:Payment ; rdfs:range bom:SubBill .
+
+bom:writeOffOf a owl:ObjectProperty ;
+    rdfs:label "核销于"@zh ;
+    rdfs:domain bom:WriteOffRecord ; rdfs:range bom:SubBill .
+
+bom:sourceReturned a owl:ObjectProperty ;
+    rdfs:label "来源回款"@zh ;
+    rdfs:domain bom:WriteOffRecord ; rdfs:range bom:BankReturned .

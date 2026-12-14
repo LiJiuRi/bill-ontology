@@ -1,0 +1,43 @@
+# SHACL 门禁:mvn verify 时对 ontology/ 全量校验,不通过禁止合并(ADR-0003 第一道闸)
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix bom:  <https://dstcar.com/ontology/bill#> .
+
+bom:EntityShape a sh:NodeShape ;
+    sh:targetSubjectsOf bom:mappedToTable ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:languageIn ("zh") ;
+        sh:message "实体必须有且使用中文 rdfs:label" ;
+    ] ;
+    sh:property [
+        sh:path bom:mappedToTable ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:datatype <http://www.w3.org/2001/XMLSchema#string> ;
+        sh:message "实体必须映射且只映射一张逻辑表(分表写逻辑表名)" ;
+    ] .
+
+bom:MetricShape a sh:NodeShape ;
+    sh:targetClass bom:Metric ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:languageIn ("zh") ;
+        sh:message "指标必须有中文名" ;
+    ] ;
+    sh:property [
+        sh:path bom:formula ;
+        sh:minCount 1 ;
+        sh:message "指标必须声明口径公式(TODO 也算,但必须显式)" ;
+    ] ;
+    sh:property [
+        sh:path bom:grain ;
+        sh:minCount 1 ;
+        sh:message "指标必须声明统计粒度" ;
+    ] ;
+    sh:property [
+        sh:path bom:sourceTable ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "指标必须声明来源表" ;
+    ] .

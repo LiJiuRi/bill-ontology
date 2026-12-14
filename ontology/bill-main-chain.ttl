@@ -1,0 +1,163 @@
+# 主链路扩容(第一批 LLM 起草稿,待人工审校后 PR 合入)
+# 列信息已与 dst_db_bill 物理库逐表核对(2026-12-14,mcp describe_table);注释以 COLUMN COMMENT 为准
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix bom:  <https://dstcar.com/ontology/bill#> .
+
+bom:hasColumn a owl:AnnotationProperty ;
+    rdfs:label "关键列"@zh ;
+    rdfs:comment "格式:列名 中文注释;只列业务关键列(主键/外键/金额/状态/时间),列名为物理库 snake_case"@zh .
+
+## ---------- 实体(主链路第二批) ----------
+
+bom:BillExtend a owl:Class ;
+    rdfs:label "账单扩展"@zh ; skos:altLabel "动态字段表"@zh ;
+    rdfs:comment "子账单的扩展信息,动态属性存 JSON;应收日期与账期为 JSON 生成列"@zh ;
+    bom:mappedToTable "bill_base_info_extend" ;
+    bom:hasColumn "id bill_base_info_0对应记录的ID" , "bill_no 账单编号" , "ext_attrs 动态扩展属性(JSON)" ,
+                   "receivable_date 应收日期(JSON生成列)" , "account_period 账期(JSON生成列)" .
+
+bom:CarInfo a owl:Class ;
+    rdfs:label "账单车辆"@zh ; skos:altLabel "车辆信息"@zh ;
+    rdfs:comment "账单业务关联的车辆信息(车牌/车架/型号/验车状态);外键在子账单侧:bill_base_info.bill_car_info_id → bill_car_info.id"@zh ;
+    bom:mappedToTable "bill_car_info" ;
+    bom:hasColumn "id 主键" , "car_no 车牌号" , "vin_code 车架号" , "car_type 车辆型号" ,
+                   "car_verify_status 验车确认状态(0未确认|1已确认,仅三类资产有意义)" ,
+                   "three_category_asset_sale 是否三类资产(0否|1是)" , "operate_date 操作日期" .
+
+bom:GoodsInfo a owl:Class ;
+    rdfs:label "账单商品"@zh ; skos:altLabel "销规明细"@zh ;
+    rdfs:comment "子账单按销规拆分的商品快照(成本价、收入分类标签、调后金额均落销规维度)"@zh ;
+    bom:mappedToTable "bill_goods_info" ;
+    bom:hasColumn "id 主键" , "bill_no 关联账单编码" , "sub_order_no 子订单编码" , "goods_sale_id 商品销规ID" ,
+                   "pend_pay_amount 待付金额" , "adjust_after_amount 调整后金额" ,
+                   "adjust_confirm_amount 调剂确认金额" , "coupon_deduction_amount 优惠券抵扣金额" ,
+                   "refundable_amount 可退金额" , "income_label_code 收入类型编码(最底级)" .
+
+bom:RefundInfo a owl:Class ;
+    rdfs:label "C端退款信息"@zh ; skos:altLabel "C端退车结算退款"@zh, "退款流水"@zh ;
+    rdfs:comment "C端退车结算退款的流水记录(按父订单+结算月份组织)"@zh ;
+    bom:mappedToTable "bill_refund_info" ;
+    bom:hasColumn "id 主键ID" , "refund_no 退款单号" , "parent_order_no 父订单编号" , "sub_order_no 子订单编号" ,
+                   "relation_bill_no 关联原账单编号" , "customer_id 客户id" , "settle_month 结算月份(yyyy-mm)" ,
+                   "refund_type 退款类型:bill_refund_type(1退款|2收款)" , "refund_amount 金额" ,
+                   "refund_status 退款状态:bill_refund_status(0未退款|1已退款)" .
+
+bom:BaseRefundInfo a owl:Class ;
+    rdfs:label "B端退款账单"@zh ; skos:altLabel "B端退车结算退款"@zh, "退款单"@zh ;
+    rdfs:comment "B端退车结算按账单维度的退款执行记录(0未退款|1退款中|2已退款|3退款失败|4取消退款)"@zh ;
+    bom:mappedToTable "bill_base_refund_info" ;
+    bom:hasColumn "id 主键" , "refund_no 退款单编号" , "relation_bill_no 关联原账单编号" ,
+                   "customer_id 客户id" , "settle_month 结算月份" , "refund_amount 退款金额" ,
+                   "refund_status 退款状态(0未退款|1退款中|2已退款|3退款失败|4取消退款)" ,
+                   "refund_time 退款时间" , "pay_trade_no 支付交易单号" .
+
+bom:ReturnedBankAccount a owl:Class ;
+    rdfs:label "回款账户"@zh ;
+    rdfs:comment "银行回款按开票抬头维护的账户(含账户余额)"@zh ;
+    bom:mappedToTable "bill_returned_bank_account" ;
+    bom:hasColumn "id 主键" , "invoice_id 开票抬头id" , "invoice_name 开票抬头名称" , "account_code 账户编码" ,
+                   "account_type 账户类型" , "account_sub_type 账户子类型" , "account_balance 账户余额" .
+
+bom:ReturnedBankAccountRecord a owl:Class ;
+    rdfs:label "回款账户流水"@zh ;
+    rdfs:comment "回款账户的资金变动流水(期初/发生/期末三段金额,交易类型区分回款与回退)"@zh ;
+    bom:mappedToTable "bill_returned_bank_account_record" ;
+    bom:hasColumn "id 主键" , "serial_no 第三方流水号" , "serial_id 银行回款流水主键ID" , "mark_batch_no 标记批次号" ,
+                   "invoice_id 开票抬头id" , "account_code 账户编码" ,
+                   "trade_type 交易类型:bill_tride_type(1回款|2回退)" ,
+                   "opening_amount 期初余额" , "variety_amount 发生金额" , "closing_amount 期末余额" .
+
+bom:VirtualReturned a owl:Class ;
+    rdfs:label "虚拟回款"@zh ;
+    rdfs:comment "非银行流水的虚拟回款(0默认|1保证金留抵),按大区申请"@zh ;
+    bom:mappedToTable "bill_returned_virtual_info" ;
+    bom:hasColumn "id 主键" , "virtual_returned_no 虚拟回款编号" ,
+                   "virtual_returned_type 虚拟回款类型(0默认|1保证金留抵)" , "region_name 归属大区" ,
+                   "amount 总金额" , "req_user_id 申请人ID" , "req_time 申请时间" .
+
+bom:VirtualWriteOff a owl:Class ;
+    rdfs:label "虚拟流水核销"@zh ; skos:altLabel "虚拟核销记录"@zh ;
+    rdfs:comment "虚拟回款被核销到子账单的记录;是否计入核销金额口径待财务确认(M1)"@zh ;
+    bom:mappedToTable "bill_returned_virtual_write_off" ;
+    bom:hasColumn "id 主键" , "bill_no 账单编号" , "virtual_returned_no 虚拟回款编号" ,
+                   "write_off_amount 核销金额" , "write_off_batch_no 核销批次号" ,
+                   "is_full_write_off 是否全额核销(1是|0否)" , "settle_month 结算月份" , "customer_id 客户id" .
+
+bom:BankRollBack a owl:Class ;
+    rdfs:label "回款回退"@zh ; skos:altLabel "勾兑回退"@zh ;
+    rdfs:comment "银行回款的反向回退(勾兑的反向操作),需审核;部分费用不支持勾兑回退"@zh ;
+    bom:mappedToTable "bill_returned_bank_roll_back_info" ;
+    bom:hasColumn "id 主键" , "serial_no 第三方流水号" , "amount 回退金额" ,
+                   "audit_status 审核状态:字典sys_bill_audit_status" , "roll_back_cause 回退原因" ,
+                   "approval_id 审核人" , "approval_time 审核时间" , "is_force_rollback 是否强制回退(0否|1是)" .
+
+bom:PayCoupon a owl:Class ;
+    rdfs:label "支付优惠券"@zh ; skos:altLabel "优惠券支付"@zh ;
+    rdfs:comment "支付中优惠券方式的落地记录(ORG_COUPON 不产生实际资金流,但会修改账单的调后金额即应收金额;实付金额统计一律排除,应收口径须考虑优惠券改写)"@zh ;
+    bom:mappedToTable "bill_pay_coupon" ;
+    bom:hasColumn "id 主键ID" , "pay_trade_no 支付单号" , "coupon_id 优惠券ID" , "coupon_code 优惠券编码" ,
+                   "coupon_kind 优惠券类型" , "coupon_save_money 优惠金额" , "create_time 创建时间" .
+
+bom:OrderTypeRelation a owl:Class ;
+    rdfs:label "账单类型映射"@zh ; skos:altLabel "订单类型映射"@zh, "费用类型表"@zh ;
+    rdfs:comment "子账单 bill_sub_order_type 编码到名称/费用类型/账单类型的映射表(约155行配置);费用类型问答必经此表。常用类目判定(平台定义,待业务复核,按 sub_order_type_name):租金类=名称含'租金'(车辆租赁-常规租金/欢乐租-租金(月付)/自销租赁-常规租金);违约金类=名称含'违约金';保证金类=bill_deposit_type>0"@zh ;
+    bom:mappedToTable "bill_order_relation" ;
+    bom:hasColumn "id 主键" , "bill_sub_order_type 账单子订单类型编码(join 子账单同名列)" ,
+                   "sub_order_type_name 子订单类型名称(如 车辆租赁-常规租金)" ,
+                   "expense_type 费用类型编码(RENT=租金|SERVICE=增值服务;部分环境此列为空,空时按 sub_order_type_name 模糊匹配)" , "expense_type_name 费用类型名称" ,
+                   "bill_type 账单类型(1租赁|2增值|3保证金|4先租后买)" , "bill_type_name 账单类型名称" ,
+                   "bill_deposit_type 保证金类型(0=非保证金)" , "tax_item_name 税目名称" , "tax_rate 税率" .
+
+## ---------- 关系(新实体挂到已有 6 实体) ----------
+
+bom:extensionOf a owl:ObjectProperty ;
+    rdfs:label "扩展于"@zh ;
+    rdfs:domain bom:BillExtend ; rdfs:range bom:SubBill .
+
+bom:carInfoOf a owl:ObjectProperty ;
+    rdfs:label "车辆信息关联"@zh ;
+    rdfs:comment "外键:bill_base_info.bill_car_info_id → bill_car_info.id,关联列在子账单(bill_base_info)侧"@zh ;
+    rdfs:domain bom:CarInfo ; rdfs:range bom:SubBill .
+
+bom:goodsInfoOf a owl:ObjectProperty ;
+    rdfs:label "商品明细关联"@zh ;
+    rdfs:domain bom:GoodsInfo ; rdfs:range bom:SubBill .
+
+bom:refundsBill a owl:ObjectProperty ;
+    rdfs:label "退款于"@zh ;
+    rdfs:domain bom:RefundInfo ; rdfs:range bom:SubBill .
+
+bom:refundBillOf a owl:ObjectProperty ;
+    rdfs:label "退款账单关联"@zh ;
+    rdfs:domain bom:BaseRefundInfo ; rdfs:range bom:SubBill .
+
+bom:accountFlowOf a owl:ObjectProperty ;
+    rdfs:label "所属回款账户"@zh ;
+    rdfs:domain bom:ReturnedBankAccountRecord ; rdfs:range bom:ReturnedBankAccount .
+
+bom:accountFlowForMark a owl:ObjectProperty ;
+    rdfs:label "核销产生的账户流水"@zh ;
+    rdfs:domain bom:WriteOffRecord ; rdfs:range bom:ReturnedBankAccountRecord .
+
+bom:virtualWriteOffOf a owl:ObjectProperty ;
+    rdfs:label "虚拟核销于"@zh ;
+    rdfs:domain bom:VirtualWriteOff ; rdfs:range bom:SubBill .
+
+bom:sourceVirtualReturned a owl:ObjectProperty ;
+    rdfs:label "来源虚拟回款"@zh ;
+    rdfs:domain bom:VirtualWriteOff ; rdfs:range bom:VirtualReturned .
+
+bom:rollBackOf a owl:ObjectProperty ;
+    rdfs:label "回退银行回款"@zh ;
+    rdfs:domain bom:BankRollBack ; rdfs:range bom:BankReturned .
+
+bom:couponOfPayment a owl:ObjectProperty ;
+    rdfs:label "优惠券支付关联"@zh ;
+    rdfs:domain bom:PayCoupon ; rdfs:range bom:Payment .
+
+bom:orderTypeOf a owl:ObjectProperty ;
+    rdfs:label "类型映射于"@zh ;
+    rdfs:comment "join 键:bill_base_info_0.bill_sub_order_type = bill_order_relation.bill_sub_order_type;费用类型/账单类型名称均查此表"@zh ;
+    rdfs:domain bom:OrderTypeRelation ; rdfs:range bom:SubBill .

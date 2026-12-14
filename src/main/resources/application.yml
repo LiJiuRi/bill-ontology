@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: dst-bill-ontology
+
+ontology:
+  path: ontology          # Turtle 唯一事实源目录(ADR-0002)
+  agent:
+    enabled: false        # 置 true 且导出 GLM_API_KEY 后启用 data-agent
+  glm:
+    base-url: https://open.bigmodel.cn/api/anthropic   # 智谱 Anthropic 协议端点
+    model: glm-5.1        # 2026-12-14 用户指定
+  db:
+    enabled: false        # 置 true 开通 run_sql(需要 BILL_DB_PASSWORD)
+    url: ${BILL_DB_URL:jdbc:mysql://pc-7xv7p8xzr93moyz94.rwlb.rds.aliyuncs.com:3306/dst_db_bill_lcb?sslMode=DISABLED&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    username: ${BILL_DB_USER:dst_db_bill_lcb}
+    password: ${BILL_DB_PASSWORD:}
+    max-rows: 200
+    timeout-seconds: 30
+    # 表白名单已改为从本体 mappedToTable 自动派生(DbConfig),此处不再手工维护
+    pii-columns: phone,mobile,id_card,id_no,bank_card,bank_no,card_no
+
+server:
+  port: 8090
